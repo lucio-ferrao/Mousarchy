@@ -196,9 +196,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A captura do lan-mouse lança tarefas locais (`spawn_local`).
     tokio::task::LocalSet::new()
         .run_until(async {
-            // Uma só sessão de captura enquanto o programa correr: o KDE pede autorização a cada
-            // sessão nova, e as religações ao telemóvel só tiram e põem a barreira da borda.
-            let mut captura = match InputCapture::new(None).await {
+            // Uma só sessão de captura enquanto o programa correr: as religações ao telemóvel só tiram
+            // e põem a barreira da borda. No Linux, a camada na borda (layer-shell) em vez do portal
+            // de captura, cujo diálogo o KDE mostra a cada sessão nova sem a deixar lembrar.
+            #[cfg(target_os = "linux")]
+            let modo = Some(input_capture::Backend::LayerShell);
+            #[cfg(not(target_os = "linux"))]
+            let modo = None;
+            let mut captura = match InputCapture::new(modo).await {
                 Ok(c) => c,
                 Err(e) => return Err::<(), Box<dyn std::error::Error>>(e.into()),
             };
