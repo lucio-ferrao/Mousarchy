@@ -45,14 +45,23 @@ fn guardar_ip(ip: IpAddr) {
     }
 }
 
-/// Os endereços das redes locais (até /24 à volta do nosso) com a porta do Mousarchy aberta.
+/// O nosso endereço na rede de casa: o da interface da rota por omissão (no Corsair, a enp13s0).
+/// Um `connect` UDP não envia nada; só faz o sistema escolher a interface de saída.
+fn endereco_local() -> Option<Ipv4Addr> {
+    let s = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    s.connect((Ipv4Addr::new(1, 1, 1, 1), 80)).ok()?;
+    match s.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() => Some(ip),
+        _ => None,
+    }
+}
+
+/// Os endereços do /24 da rede de casa com a porta do Mousarchy aberta. Só essa rede: varrer
+/// também as pontes do Docker eram ~1270 endereços de cada vez, acima dos 1024 da tabela ARP
+/// do kernel (`neighbor table overflow`).
 async fn procurar() -> Vec<IpAddr> {
     let mut alvos = Vec::new();
-    for i in if_addrs::get_if_addrs().unwrap_or_default() {
-        let (IpAddr::V4(meu), false) = (i.ip(), i.is_loopback()) else { continue };
-        if meu.is_link_local() {
-            continue;
-        }
+    if let Some(meu) = endereco_local() {
         let [a, b, c, _] = meu.octets();
         alvos.extend((1..=254).map(|d| Ipv4Addr::new(a, b, c, d)).filter(|ip| *ip != meu));
     }
